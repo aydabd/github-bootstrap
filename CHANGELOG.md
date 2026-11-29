@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.30.2](https://github.com/aydabd/github-bootstrap/compare/v2.30.1...v2.30.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **deps:** remediate re2js audit vulnerability ([#419](https://github.com/aydabd/github-bootstrap/issues/419)) ([0e3d631](https://github.com/aydabd/github-bootstrap/commit/0e3d631135a93ecdb6ab691f77c832a7d6a694c2))
+
 ## [2.30.1](https://github.com/aydabd/github-bootstrap/compare/v2.30.0...v2.30.1) (2026-11-02)
 
 
