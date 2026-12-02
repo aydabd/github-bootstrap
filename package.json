@@ -11,7 +11,7 @@
   },
   "devDependencies": {
     "@taplo/cli": "0.7.0",
-    "markdownlint-cli": "^0.50.1",
+    "markdownlint-cli": "0.50.1",
     "prettier": "3.10.1"
   }
 }
