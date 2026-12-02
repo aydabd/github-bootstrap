@@ -107,13 +107,18 @@ gh api --method PUT \
     --input - > /dev/null << 'JSON'
 {"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}
 JSON
-visibility="$(gh api "/repos/$owner/$repository" --jq .visibility)"
+read -r visibility owner_type < <(
+    gh api "/repos/$owner/$repository" --jq '"\(.visibility) \(.owner.type)"'
+)
 if [ "$visibility" != "public" ]; then
-    gh api --method PUT \
+    # The access endpoint takes access_level (none | user | organization).
+    case "$owner_type" in
+        Organization) access_level="organization" ;;
+        *) access_level="user" ;;
+    esac
+    jq -n --arg level "$access_level" '{access_level: $level}' | gh api --method PUT \
         "/repos/$owner/$repository/actions/permissions/access" \
-        --input - > /dev/null << 'JSON'
-{"enabled":true}
-JSON
+        --input - > /dev/null
 fi
 
 echo "repository=$owner/$repository" >> "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"

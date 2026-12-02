@@ -50,6 +50,13 @@ grep -Fq 'can_approve_pull_request_reviews' "$seed_script" ||
     fail "seed script does not disable workflow approval by default"
 grep -Fq 'visibility' "$repo_root/.github/actions/apply-repo-settings/action.yml" ||
     fail "generated repository settings action does not guard the private/internal-only access policy endpoint"
+for file in "$seed_script" "$repo_root/.github/actions/apply-repo-settings/action.yml"; do
+    grep -Fq 'access_level' "$file" ||
+        fail "$file must send access_level to /actions/permissions/access"
+    if grep -Fq '{"enabled":true}' "$file"; then
+        fail "$file sends an invalid {\"enabled\":true} body; the access endpoint requires access_level"
+    fi
+done
 if grep -Eq '^[[:space:]]*trap .*RETURN' "$settings_script"; then
     fail "repository settings cleanup must not leak function-local variables through a RETURN trap"
 fi
