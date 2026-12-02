@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.30.3](https://github.com/aydabd/github-bootstrap/compare/v2.30.2...v2.30.3) (2026-12-02)
+
+
+### Bug Fixes
+
+* github actions permissions access_level parameter ([#422](https://github.com/aydabd/github-bootstrap/issues/422)) ([f2ac334](https://github.com/aydabd/github-bootstrap/commit/f2ac334f48d84bee93acff8c57a5074b0a60f48b))
+
 ## [2.30.2](https://github.com/aydabd/github-bootstrap/compare/v2.30.1...v2.30.2) (2026-11-29)
 
 
