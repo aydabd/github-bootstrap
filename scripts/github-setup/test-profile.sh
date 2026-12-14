@@ -659,6 +659,10 @@ done
 for provider_makefile in "$repo_root"/templates/languages/*/providers/micromamba/Makefile; do
     grep -q "\$(MICROMAMBA) create -y -n \$(MAMBA_ENV) -f \$(MAMBA_SPEC)" "$provider_makefile"
 done
+grep -q "\$(MICROMAMBA) create -y -n \$(MAMBA_ENV) -f \$(MAMBA_SPEC)" "$repo_root/make/env.mk" || {
+    echo "root micromamba setup must name the target environment" >&2
+    exit 1
+}
 if jq -e '.profiles.baseline.bundles | index("planning")' "$profile_file" > /dev/null; then
     echo "planning bundle unexpectedly enabled in baseline profile" >&2
     exit 1
