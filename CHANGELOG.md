@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.30.4](https://github.com/aydabd/github-bootstrap/compare/v2.30.3...v2.30.4) (2026-12-14)
+
+
+### Bug Fixes
+
+* **ci:** name the micromamba setup environment ([#429](https://github.com/aydabd/github-bootstrap/issues/429)) ([97a4fd8](https://github.com/aydabd/github-bootstrap/commit/97a4fd8da156ed0499904f241eda9d32bb000cf9))
+* **ci:** reconcile maintenance PRs from main ([#431](https://github.com/aydabd/github-bootstrap/issues/431)) ([69a9099](https://github.com/aydabd/github-bootstrap/commit/69a909983efb33ba3e22fde0018ba4a886619837))
+* **deps:** update markdownlint transitive minimatch ([#427](https://github.com/aydabd/github-bootstrap/issues/427)) ([4889c98](https://github.com/aydabd/github-bootstrap/commit/4889c983f1da6eeb88b325eb8062085f13150434))
+
 ## [2.30.3](https://github.com/aydabd/github-bootstrap/compare/v2.30.2...v2.30.3) (2026-12-02)
 
 
