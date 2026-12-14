@@ -1,164 +1,22 @@
-name: Dispatch E2E
-
-# "e2e: generated-repository" and "e2e: centralized-monorepo" each select one
-# scenario. Neither runs by default; a PR must carry the label(s) it needs.
-# With both present they run in sequence, never in parallel, since they share
-# the single-use e2e-provisioner App refresh token and concurrent runs racing
-# to resolve it fail non-deterministically.
+name: PR E2E availability
 
 on:
-  pull_request_target:
-    types: [labeled, synchronize]
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, labeled, unlabeled, synchronize]
 
-permissions:
-  contents: read
-  pull-requests: read
-
-# Serialize dispatch attempts per PR so a labeled+synchronize race cannot both
-# pass the "already dispatched?" check and start duplicate E2E runs.
-concurrency:
-  group: dispatch-e2e-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
+permissions: {}
 
 jobs:
-  dispatch:
-    name: Labeled E2E dispatch
+  e2e:
+    name: Report credentialed E2E availability
     if: >-
-      github.event.pull_request.state == 'open' &&
-      github.event.pull_request.base.ref == 'main' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      (contains(github.event.pull_request.labels.*.name, 'e2e: generated-repository') ||
-      contains(github.event.pull_request.labels.*.name, 'e2e: centralized-monorepo'))
+      contains(github.event.pull_request.labels.*.name, 'e2e: generated-repository') ||
+      contains(github.event.pull_request.labels.*.name, 'e2e: centralized-monorepo')
     runs-on: ubuntu-24.04
-    environment: e2e
-    permissions:
-      contents: read
-      pull-requests: read
     steps:
-      - name: Checkout validation helpers
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        env:
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: init.defaultBranch
-          GIT_CONFIG_VALUE_0: main
-        with:
-          persist-credentials: false
-          ref: main
-          sparse-checkout: |
-            .github/actions/resolve-gh-token/action.yml
-            scripts/github-setup/gh-common.sh
-            scripts/github-setup/validate-app-auth.sh
-
-      - name: Resolve Reviewer App token
-        id: resolve-token
-        uses: ./.github/actions/resolve-gh-token
-        with:
-          client_id: ${{ vars.BOOTSTRAP_E2E_REVIEWER_APP_CLIENT_ID }}
-          refresh_token_secret: ""
-          app_private_key: ${{ secrets.BOOTSTRAP_E2E_REVIEWER_APP_PRIVATE_KEY }}
-          app_owner: ${{ github.repository_owner }}
-          target_owner: ${{ github.repository_owner }}
-          permission_profile: workflow-approval
-          repositories: ${{ github.event.repository.name }}
-
-      - name: Verify resolved Reviewer App identity
-        env:
-          APP_SLUG: ${{ steps.resolve-token.outputs.app_slug }}
-          EXPECTED_APP_SLUG: ${{ vars.BOOTSTRAP_E2E_REVIEWER_APP_SLUG }}
+      - name: Require isolated candidate E2E
         shell: bash
         run: |
-          set -euo pipefail
-          [ -n "$APP_SLUG" ] || { echo "Reviewer App slug was not resolved" >&2; exit 1; }
-          [ -n "$EXPECTED_APP_SLUG" ] || { echo "Expected E2E Reviewer App slug is not configured" >&2; exit 1; }
-          [ "$APP_SLUG" = "$EXPECTED_APP_SLUG" ] || { echo "Resolved App is not the configured E2E Reviewer" >&2; exit 1; }
-
-      - name: Dispatch generated-repository E2E against the PR head
-        env:
-          GH_TOKEN: ${{ steps.resolve-token.outputs.token }}
-          REPOSITORY: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PROVISIONER_APP_CLIENT_ID: ${{ vars.BOOTSTRAP_E2E_PROVISIONER_APP_CLIENT_ID }}
-          E2E_APP_OWNER: ${{ github.repository_owner }}
-          RUN_GENERATED_REPOSITORY: "${{ contains(github.event.pull_request.labels.*.name, 'e2e: generated-repository') }}"
-          RUN_CENTRALIZED_MONOREPO: "${{ contains(github.event.pull_request.labels.*.name, 'e2e: centralized-monorepo') }}"
-        shell: bash
-        run: |
-          set -euo pipefail
-          [ -n "$PROVISIONER_APP_CLIENT_ID" ] || { echo "Provisioner App client ID is not configured" >&2; exit 1; }
-
-          pr_file="$RUNNER_TEMP/pull-request.json"
-          gh api "/repos/$REPOSITORY/pulls/$PR_NUMBER" > "$pr_file"
-          head_ref="$(jq -r '.head.ref // empty' "$pr_file")"
-          head_sha="$(jq -r '.head.sha // empty' "$pr_file")"
-          [ -n "$head_ref" ] || { echo "could not resolve the pull request head branch" >&2; exit 1; }
-          [[ "$head_sha" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "could not resolve a 40-character head SHA" >&2; exit 1; }
-
-          wait_for_workflow_run() {
-            local workflow="$1"
-            local expected_sha="$2"
-            local label="$3"
-            local run_id=""
-            local status=""
-            local conclusion=""
-            local runs_json=""
-
-            for _ in $(seq 1 180); do
-              runs_json="$(gh api \
-                "/repos/$REPOSITORY/actions/workflows/$workflow/runs?event=workflow_dispatch&per_page=100")"
-              run_id="$(jq -r --arg expected_sha "$expected_sha" \
-                '[.workflow_runs[] | select(.head_sha == $expected_sha)] | sort_by(.created_at) | last.id // empty' \
-                <<< "$runs_json")"
-              if [ -n "$run_id" ]; then
-                status="$(gh run view "$run_id" --repo "$REPOSITORY" --json status --jq '.status')"
-                if [ "$status" = completed ]; then
-                  conclusion="$(gh run view "$run_id" --repo "$REPOSITORY" --json conclusion --jq '.conclusion')"
-                  if [ "$conclusion" = success ]; then
-                    echo "$label passed: https://github.com/$REPOSITORY/actions/runs/$run_id"
-                    return 0
-                  fi
-                  echo "$label failed with conclusion '$conclusion': https://github.com/$REPOSITORY/actions/runs/$run_id" >&2
-                  return 1
-                fi
-              fi
-              sleep 10
-            done
-
-            echo "$label did not complete within 30 minutes" >&2
-            return 1
-          }
-
-          # A re-label or repeated synchronize must not stack duplicate runs.
-          # Reuse an existing run for this exact head SHA and surface its final
-          # result through this pull_request_target check. The two scenarios
-          # share the single-use e2e-provisioner refresh token, so when both
-          # labels are present the second dispatch waits for the first to
-          # finish rather than racing it.
-          if [ "$RUN_GENERATED_REPOSITORY" = "true" ]; then
-            existing="$(gh api \
-              "/repos/$REPOSITORY/actions/workflows/test-generated-repository-e2e.yml/runs?head_sha=$head_sha&per_page=1" \
-              --jq '.total_count')"
-            if [ "${existing:-0}" -eq 0 ]; then
-              gh workflow run test-generated-repository-e2e.yml --repo "$REPOSITORY" --ref "$head_ref" \
-                -f head_sha="$head_sha" \
-                -f app_owner="$E2E_APP_OWNER" \
-                -f delivery=embedded
-            fi
-
-            wait_for_workflow_run test-generated-repository-e2e.yml "$head_sha" "Generated repository E2E"
-          fi
-
-          if [ "$RUN_CENTRALIZED_MONOREPO" = "true" ]; then
-            isolated_existing="$(gh api \
-              "/repos/$REPOSITORY/actions/workflows/test-repository-creation.yml/runs?head_sha=$head_sha&per_page=1" \
-              --jq '.total_count')"
-            if [ "${isolated_existing:-0}" -eq 0 ]; then
-              gh workflow run test-repository-creation.yml --repo "$REPOSITORY" --ref "$head_ref" \
-                -f preset=centralized-monorepo \
-                -f languages=all \
-                -f cleanup_after_test=true \
-                -f client_id="$PROVISIONER_APP_CLIENT_ID" \
-                -f app_owner="$E2E_APP_OWNER"
-            fi
-
-            wait_for_workflow_run test-repository-creation.yml "$head_sha" "Centralized monorepo E2E"
-          fi
+          echo "::error::Credentialed PR-head E2E requires an isolated fixture. See issue #430."
+          exit 1

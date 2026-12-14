@@ -492,7 +492,7 @@ for workflow in "$repo_root"/.github/workflows/*.yml; do
     }
 done
 
-for workflow in approve-automation-workflows.yml classify-maintenance-pr.yml cleanup-archived-e2e.yml delete-repo.yml dispatch-e2e.yml merge-maintenance-pr.yml release-please.yml setup-existing-repository.yml test-local-setup-scripts.yml weekly-tooling-updates.yml; do
+for workflow in approve-automation-workflows.yml classify-maintenance-pr.yml cleanup-archived-e2e.yml delete-repo.yml merge-maintenance-pr.yml release-please.yml setup-existing-repository.yml test-local-setup-scripts.yml weekly-tooling-updates.yml; do
     workflow_path="$repo_root/.github/workflows/$workflow"
     assert_contains 'refresh_token_secret: ""' "$workflow_path"
 done
