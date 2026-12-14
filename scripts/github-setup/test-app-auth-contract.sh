@@ -127,7 +127,7 @@ assert_contains "github.event.workflow_run.pull_requests[0].number" "$merge_work
 assert_contains "-f head=\"\${REPOSITORY%%/*}:\$HEAD_BRANCH\" -f base=main -f state=open" "$merge_workflow"
 assert_contains "github.event.workflow_run.head_branch" "$merge_workflow"
 assert_contains "github.event.workflow_run.head_branch != 'main'" "$merge_workflow"
-assert_contains "pull_request_target:" "$repo_root/.github/workflows/classify-maintenance-pr.yml"
+assert_contains "types: [maintenance-classify]" "$repo_root/.github/workflows/classify-maintenance-pr.yml"
 assert_contains "permission_profile: maintenance-labeling" "$repo_root/.github/workflows/classify-maintenance-pr.yml"
 assert_contains "Verify Writer App installation" "$repo_root/.github/workflows/classify-maintenance-pr.yml"
 assert_contains 'automation: breaking' "$repo_root/.github/workflows/classify-maintenance-pr.yml"
