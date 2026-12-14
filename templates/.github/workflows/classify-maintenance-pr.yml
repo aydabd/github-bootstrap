@@ -1,8 +1,8 @@
 name: Classify Maintenance Pull Request
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, labeled]
+  repository_dispatch:
+    types: [maintenance-classify]
 
 permissions:
   contents: read
@@ -12,7 +12,6 @@ permissions:
 jobs:
   classify:
     name: Classify trusted automation PR
-    if: github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-24.04
     environment: production
     permissions:
@@ -28,6 +27,7 @@ jobs:
           GIT_CONFIG_VALUE_0: main
         with:
           persist-credentials: false
+          ref: main
           sparse-checkout: .github/scripts/validate-maintenance-pr.sh
 
       - name: Create Bootstrap Writer App token
@@ -65,14 +65,21 @@ jobs:
       - name: Classify and label trusted automation PR
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ github.event.client_payload.pr_number }}
+          EXPECTED_HEAD_SHA: ${{ github.event.client_payload.head_sha }}
           FULL_REPOSITORY: ${{ github.repository }}
           WRITER_APP_SLUG: ${{ vars.BOOTSTRAP_PRODUCTION_WRITER_APP_SLUG }}
         shell: bash
         run: |
           set -euo pipefail
           pr_file="$RUNNER_TEMP/pull-request.json"
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$EXPECTED_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          pr_file="$RUNNER_TEMP/pull-request.json"
           gh api "/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$pr_file"
+          if ! jq -e --arg sha "$EXPECTED_HEAD_SHA" '.head.sha == $sha' "$pr_file" > /dev/null; then
+            echo "Pull request head changed before classification"
+            exit 0
+          fi
           if ! classification="$(bash .github/scripts/validate-maintenance-pr.sh "$pr_file")"; then
             echo "Pull request is not an eligible maintenance automation PR; skipping classification."
             exit 0

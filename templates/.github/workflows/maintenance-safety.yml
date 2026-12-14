@@ -1,8 +1,6 @@
 name: Maintenance safety
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
   workflow_run:
     workflows:
       - Quality
@@ -111,6 +109,16 @@ jobs:
           reviews_file="$tmp_dir/reviews.json"
           threads_file="$tmp_dir/threads.json"
 
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh api "/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$pr_file"
+          if ! jq -e --arg sha "$HEAD_SHA" --arg repository "$GITHUB_REPOSITORY" '
+            .state == "open" and .draft == false and .base.ref == "main" and
+            .base.repo.full_name == $repository and .head.repo.full_name == $repository and
+            .head.sha == $sha and any(.labels[]?; .name == "automation: maintenance")
+          ' "$pr_file" > /dev/null; then
+            echo "Pull request is stale or outside maintenance scope"
+            exit 0
+          fi
           gh api "/repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels?per_page=100" > "$labels_file"
           if jq -e 'any(.[]?; .name == "automation: accepted")' "$labels_file" > /dev/null; then
             gh api --method DELETE \

@@ -449,15 +449,11 @@ Labels:
 | `automation: blocked`     | Unknown risk or a failed gate — auto-merge is withheld.           |
 | `dependencies`            | Dependabot-sourced update.                                        |
 
-`Dispatch E2E` (`.github/workflows/dispatch-e2e.yml`)
-is what makes a breaking PR hands-off: on `labeled`/`synchronize` it checks the
-PR carries `automation: maintenance` + `automation: breaking`, resolves a
-Reviewer App token (`workflow-approval`),
-and dispatches `Test Generated Repository E2E` against the PR head branch with
-`head_sha` and `app_owner`. The workflow derives the E2E client ID from
-`BOOTSTRAP_E2E_PROVISIONER_APP_CLIENT_ID` in the `e2e` Environment. It
-skips if a run for that exact head SHA already exists. `validate-maintenance-safety.sh`
-then requires a successful E2E run whose `head_sha` equals the PR head.
+The [PR E2E availability workflow](../.github/workflows/dispatch-e2e.yml)
+reports when a labelled PR needs isolated candidate testing. The existing
+maintenance gate still requires E2E evidence at the PR head when enabled.
+Trusted default-branch E2E can verify the deployed bootstrap workflow, but
+its result does not satisfy a breaking PR's candidate gate.
 
 ## 5. Public E2E data and fork implications
 
@@ -470,12 +466,10 @@ then requires a successful E2E run whose `head_sha` equals the PR head.
   `Cleanup Archived E2E Repositories` workflow after **90 days**. Manual
   dispatch can override the retention period, including setting it to `0` for
   immediate cleanup.
-- `pull_request_target` workflows (Classify, Maintenance safety, Dispatch
-  Maintenance E2E, Merge) check out **`main`**, never the PR head, and
-  `dispatch-e2e.yml` additionally requires
-  `head.repo.full_name == github.repository`. A fork PR therefore cannot make
-  the automation run fork code or dispatch a credentialed E2E run. Fork PRs are
-  not eligible maintenance PRs and are ignored by the chain.
+- Scheduled maintenance reconciliation discovers same-repository candidates
+  and sends default-branch dispatch events. The privileged jobs re-read PR
+  state through GitHub and check the candidate SHA before mutation. The PR E2E
+  availability workflow uses no repository credentials.
 - The credentialed `Test Generated Repository E2E` and the personal-account
   E2E remain prerequisites before enabling production automation in a new
   owner.
