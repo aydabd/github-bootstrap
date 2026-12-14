@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.30.5](https://github.com/aydabd/github-bootstrap/compare/v2.30.4...v2.30.5) (2026-12-14)
+
+
+### Bug Fixes
+
+* **ci:** remove remaining pull request target triggers ([#432](https://github.com/aydabd/github-bootstrap/issues/432)) ([f2b85d2](https://github.com/aydabd/github-bootstrap/commit/f2b85d2ef13f1135b37097fa9796d4681f5155a7))
+
 ## [2.30.4](https://github.com/aydabd/github-bootstrap/compare/v2.30.3...v2.30.4) (2026-12-14)
 
 
