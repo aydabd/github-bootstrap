@@ -1,12 +1,8 @@
 name: Merge Maintenance Pull Request
 
 on:
-  pull_request_target:
-    types: [labeled]
   repository_dispatch:
     types: [maintenance-reconcile]
-  pull_request_review:
-    types: [submitted]
   schedule:
     - cron: "*/5 * * * *"
   workflow_run:
@@ -61,12 +57,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
+          WRITER_APP_SLUG: ${{ vars.BOOTSTRAP_PRODUCTION_WRITER_APP_SLUG }}
         shell: bash
         run: |
           set -euo pipefail
           maintenance_prs="$(gh api --paginate --slurp "/repos/$REPOSITORY/pulls?state=open&base=main&per_page=100" |
-            jq -c '[.[][] | select(any(.labels[]?.name; . == "automation: maintenance")) |
-              {number, head_sha: .head.sha, head_branch: .head.ref}]')"
+            jq -c --arg repository "$REPOSITORY" --arg writer "$WRITER_APP_SLUG" '
+              [.[][] | select(.head.repo.full_name == $repository and .draft == false) |
+                (if any(.labels[]?.name; . == "automation: maintenance") then
+                  if any(.labels[]?.name; . == "automation: accepted") then "maintenance-reconcile"
+                  else "maintenance-safety" end
+                elif .user.login == "dependabot[bot]" or
+                  ((.user.login == "release-please[bot]" or .user.login == "github-actions[bot]" or
+                    ($writer != "" and .user.login == ($writer + "[bot]"))) and
+                    any(.labels[]?.name; . == "autorelease: pending")) then "maintenance-classify"
+                else empty end) as $event |
+                {number, head_sha: .head.sha, head_branch: .head.ref, event: $event}]')"
           echo "maintenance_prs=$maintenance_prs" >> "$GITHUB_OUTPUT"
           echo "has_candidates=$(jq -r 'length > 0' <<< "$maintenance_prs")" >> "$GITHUB_OUTPUT"
 
@@ -96,8 +102,9 @@ jobs:
           while IFS= read -r pr; do
             [ -n "$pr" ] || continue
             payload="$(jq -c '{pr_number: .number, head_sha: .head_sha, head_branch: .head_branch}' <<< "$pr")"
-            request_payload="$(jq -nc --argjson client_payload "$payload" \
-              '{event_type: "maintenance-reconcile", client_payload: $client_payload}')"
+            event="$(jq -r '.event' <<< "$pr")"
+            request_payload="$(jq -nc --arg event "$event" --argjson client_payload "$payload" \
+              '{event_type: $event, client_payload: $client_payload}')"
             gh api --method POST "/repos/$REPOSITORY/dispatches" \
               --input - <<< "$request_payload" > /dev/null
             dispatched=$((dispatched + 1))
@@ -107,15 +114,9 @@ jobs:
 
   merge:
     if: >-
-      (github.event_name == 'pull_request_target' &&
-      github.event.label.name == 'automation: accepted') ||
-      (github.event_name == 'pull_request_target' &&
-      github.event.label.name == 'automation: opt-in') ||
       (github.event_name == 'repository_dispatch' &&
       github.event.action == 'maintenance-reconcile' &&
       github.event.client_payload.pr_number) ||
-      (github.event_name == 'pull_request_review' &&
-      github.event.review.state == 'approved') ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_branch != 'main')
@@ -198,9 +199,8 @@ jobs:
           [ -n "$HEAD_BRANCH" ] || { echo "maintenance trigger has no head branch" >&2; exit 1; }
           [ -n "$TRIGGER_HEAD_SHA" ] || { echo "maintenance trigger has no head SHA" >&2; exit 1; }
 
-          # Conda pull_request runs carry the exact PR number. Safety runs
-          # created from pull_request_target do not, so resolve their one open
-          # same-owner PR by exact branch and verify its SHA below.
+          # Some workflow_run payloads omit the PR number. Resolve a unique
+          # same-owner PR by branch and verify its SHA below.
           if [ -n "$TRIGGER_PR_NUMBER" ]; then
             PR_NUMBER="$TRIGGER_PR_NUMBER"
           else
